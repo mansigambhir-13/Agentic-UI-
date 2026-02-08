@@ -1,0 +1,8 @@
+{
+  "Protocol": "HTTP",
+  "Path": "/ok",
+  "Interval": 20,
+  "Timeout": 10,
+  "HealthyThreshold": 1,
+  "UnhealthyThreshold": 5
+}

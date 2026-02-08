@@ -1,0 +1,30 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "apprunner:CreateService",
+        "apprunner:DeleteService",
+        "apprunner:DescribeService",
+        "apprunner:ListServices",
+        "apprunner:UpdateService",
+        "apprunner:StartDeployment",
+        "apprunner:ListOperations",
+        "apprunner:PauseService",
+        "apprunner:ResumeService"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::842387632939:role/AppRunnerECRAccessRole-deepagents",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "build.apprunner.amazonaws.com"
+        }
+      }
+    }
+  ]
+}

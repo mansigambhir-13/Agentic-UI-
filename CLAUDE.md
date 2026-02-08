@@ -22,8 +22,9 @@ cd agent && langgraph dev
 ```
 
 Environment variables (in `agent/.env`):
-- `ANTHROPIC_API_KEY` - Required for Claude models
-- `MODEL` - Model to use (default: `anthropic:claude-sonnet-4-5-20250929`)
+- `AWS_REGION` - Required for AWS Bedrock (e.g. `us-east-1`)
+- AWS credentials - From env (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`), `~/.aws/credentials`, or IAM role
+- `MODEL` - Optional Bedrock model ID (default: `anthropic.claude-3-5-sonnet-20241022-v2:0`)
 - `TAVILY_API_KEY` - Optional, for web search
 
 ### GUI (Vite/React Frontend)

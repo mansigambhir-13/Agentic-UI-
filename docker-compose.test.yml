@@ -1,0 +1,60 @@
+# ============================================================
+# docker-compose.test.yml — Local testing before AWS deployment
+# Place this in the project root
+#
+# Usage:
+#   1. Create deploy.env with your API keys
+#   2. docker compose -f docker-compose.test.yml up -d
+#   3. curl http://localhost:8123/ok
+#   4. curl http://localhost:8123/assistants
+#   5. docker compose -f docker-compose.test.yml down
+# ============================================================
+
+volumes:
+  pg-data:
+    driver: local
+
+services:
+  redis:
+    image: redis:6
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: redis-cli ping
+      interval: 5s
+      timeout: 1s
+      retries: 5
+
+  postgres:
+    image: postgres:16
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: pg_isready -U postgres
+      start_period: 10s
+      timeout: 1s
+      retries: 5
+      interval: 5s
+
+  langgraph-api:
+    image: deepagents-lovable:latest
+    ports:
+      - "8123:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    env_file:
+      - deploy.env
+    environment:
+      # Override Redis/Postgres to use local containers
+      REDIS_URI: redis://redis:6379
+      POSTGRES_URI: postgres://postgres:postgres@postgres:5432/postgres?sslmode=disable
+      DATABASE_URI: postgres://postgres:postgres@postgres:5432/postgres?sslmode=disable

@@ -60,13 +60,26 @@ deepagents-open-lovable/
         └── api/             # Backend API client
 ```
 
+## Production Deployment
+
+For **AWS (App Runner + Bedrock + Upstash + Neon)** and **Vercel (frontend)**:
+
+- **[VERCEL_DEPLOY.md](VERCEL_DEPLOY.md)** — Deploy the GUI to Vercel (root `gui`, set `VITE_API_URL`)
+- **[PRODUCTION_RUNBOOK.md](PRODUCTION_RUNBOOK.md)** — ECR push, App Runner, Vercel frontend, redeploys
+- **[DEPLOYMENT.md](DEPLOYMENT.md)** — Full pipeline, phases 1–6, troubleshooting
+- **[DEPLOYMENT_STEPS.md](DEPLOYMENT_STEPS.md)** — Short checklist
+
+Scripts: `scripts/ecr-push.ps1`, `scripts/redeploy.ps1`, `scripts/setup-deploy-env.ps1`.
+
+---
+
 ## Quick Start
 
 ### Prerequisites
 
 - Python 3.11+
 - Node.js 18+
-- An Anthropic API key
+- AWS account with Bedrock access (Claude model). Use IAM credentials or API keys.
 
 ### 1. Clone the Repository
 
@@ -89,7 +102,7 @@ pip install -r requirements.txt
 
 # Configure environment
 cp .env.example .env
-# Edit .env and add your ANTHROPIC_API_KEY
+# Edit .env: set AWS_REGION and ensure AWS credentials are available (env or ~/.aws/credentials)
 ```
 
 ### 3. Set Up the GUI (Frontend)
@@ -128,8 +141,9 @@ Open your browser to `http://localhost:5173` and start building!
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `ANTHROPIC_API_KEY` | Yes | Your Anthropic API key |
-| `MODEL` | No | Model to use (default: `anthropic:claude-sonnet-4-5-20250929`) |
+| `AWS_REGION` | Yes | AWS region for Bedrock (e.g. `us-east-1`) |
+| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | If not using IAM role | AWS credentials for Bedrock |
+| `MODEL` | No | Bedrock model ID (default: `anthropic.claude-3-5-sonnet-20241022-v2:0`) |
 | `TAVILY_API_KEY` | No | Tavily API key for web search |
 
 ### GUI Environment Variables
@@ -146,7 +160,7 @@ Open your browser to `http://localhost:5173` and start building!
 - [DeepAgents](https://github.com/langchain-ai/deepagents) - AI agent framework
 - [LangGraph](https://github.com/langchain-ai/langgraph) - Stateful agent orchestration
 - [LangChain](https://github.com/langchain-ai/langchain) - LLM tooling
-- Claude (Anthropic) - Language model
+- Claude on AWS Bedrock - Language model (via langchain-aws)
 
 **Frontend:**
 - React 18 + TypeScript
@@ -209,5 +223,5 @@ This project is open source. See the individual components for their respective 
 ## Acknowledgments
 
 - [LangChain](https://langchain.com/) for the amazing AI tooling
-- [Anthropic](https://anthropic.com/) for Claude
+- [AWS Bedrock](https://aws.amazon.com/bedrock/) and [Anthropic](https://anthropic.com/) for Claude
 - [DeepAgents](https://github.com/langchain-ai/deepagents) for the agent framework

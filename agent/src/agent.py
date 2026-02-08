@@ -5,7 +5,7 @@ from pathlib import Path
 
 from deepagents import create_deep_agent
 from deepagents.backends import StateBackend
-from langchain_anthropic import ChatAnthropic
+from langchain_aws import ChatBedrock
 
 from src.prompts import SYSTEM_PROMPT
 from src.skills import SkillsMiddleware
@@ -15,6 +15,9 @@ from src.tools import build_app, fetch_url, http_request, web_search
 # Skills directory path
 SKILLS_DIR = Path(__file__).parent.parent / "skills"
 ASSISTANT_ID = "frontend-agent"
+
+# Default Bedrock model ID (Anthropic Claude on AWS Bedrock)
+DEFAULT_BEDROCK_MODEL = "anthropic.claude-3-5-sonnet-20241022-v2:0"
 
 
 def create_frontend_agent():
@@ -26,6 +29,9 @@ def create_frontend_agent():
     - Everything else → App/code files (shown in filesystem panel)
 
     No persistent filesystem - everything is per-session and virtual.
+
+    LLM: AWS Bedrock (ChatBedrock). Uses AWS credentials (env or IAM role)
+    and MODEL / AWS_REGION env vars.
     """
     tools = [http_request, web_search, fetch_url, build_app]
 
@@ -41,14 +47,15 @@ def create_frontend_agent():
         ),
     ]
 
-    model_name = os.environ.get("MODEL", "claude-sonnet-4-5-20250929")
-    # Strip provider prefix if present (e.g., "anthropic:claude-sonnet-4-5-20250929")
-    if ":" in model_name:
-        model_name = model_name.split(":", 1)[1]
+    # Bedrock model ID, e.g. anthropic.claude-3-5-sonnet-20241022-v2:0
+    model_id = (os.environ.get("MODEL") or DEFAULT_BEDROCK_MODEL).strip()
 
-    model = ChatAnthropic(
-        model_name=model_name,
-        max_tokens=20000,
+    region = os.environ.get("AWS_REGION", "us-east-1")
+
+    model = ChatBedrock(
+        model_id=model_id,
+        region_name=region,
+        model_kwargs={"max_tokens": 20000},
     )
 
     return create_deep_agent(

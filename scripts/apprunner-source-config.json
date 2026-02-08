@@ -1,0 +1,10 @@
+{
+  "ImageRepository": {
+    "ImageIdentifier": "842387632939.dkr.ecr.us-east-1.amazonaws.com/deepagents-lovable:latest",
+    "ImageRepositoryType": "ECR"
+  },
+  "AuthenticationConfiguration": {
+    "AccessRoleArn": "arn:aws:iam::842387632939:role/AppRunnerECRAccessRole-deepagents"
+  },
+  "AutoDeploymentsEnabled": false
+}

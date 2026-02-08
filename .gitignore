@@ -19,6 +19,7 @@ build/
 
 # Environment
 .env
+deploy.env
 .env.local
 .env.development.local
 .env.test.local
@@ -59,6 +60,7 @@ coverage/
 # Misc
 *.pem
 .vercel
+scripts/apprunner-create-input.json
 
 # LangGraph
 .langgraph_api/

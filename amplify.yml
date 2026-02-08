@@ -1,0 +1,21 @@
+# AWS Amplify — DeepAgents Open Lovable frontend
+# In Amplify Console set: VITE_API_URL = https://<your-app-runner-url> (no trailing slash)
+version: 1
+applications:
+  - frontend:
+      phases:
+        preBuild:
+          commands:
+            - cd gui
+            - npm ci
+        build:
+          commands:
+            - npm run build
+      artifacts:
+        baseDirectory: gui/dist
+        files:
+          - '**/*'
+      cache:
+        paths:
+          - gui/node_modules/**/*
+    appRoot: gui
