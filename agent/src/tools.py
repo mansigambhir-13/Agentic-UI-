@@ -1,9 +1,11 @@
 """Custom tools for the frontend agent."""
 
+import logging
 import os
 import shutil
 import subprocess
 import tempfile
+import time
 from typing import Any, Literal
 
 import requests
@@ -11,6 +13,14 @@ from langchain.tools import ToolRuntime
 from langchain_core.tools import StructuredTool, tool
 from markdownify import markdownify
 from tavily import TavilyClient
+
+# Configure logging — writes to stdout, picked up by CloudWatch
+logging.basicConfig(
+    level=logging.INFO,
+    format="[agent] %(asctime)s %(levelname)s %(message)s",
+    datefmt="%H:%M:%S",
+)
+logger = logging.getLogger("agent.tools")
 
 # Initialize Tavily client if API key is available
 _tavily_api_key = os.environ.get("TAVILY_API_KEY")
@@ -39,6 +49,8 @@ def http_request(
     Returns:
         Dictionary with response data including status, headers, and content
     """
+    logger.info("TOOL http_request: %s %s", method.upper(), url)
+    t0 = time.time()
     try:
         kwargs: dict[str, Any] = {"url": url, "method": method.upper(), "timeout": timeout}
 
@@ -59,6 +71,7 @@ def http_request(
         except Exception:
             content = response.text
 
+        logger.info("TOOL http_request: %s %s -> %d (%.1fs)", method.upper(), url, response.status_code, time.time() - t0)
         return {
             "success": response.status_code < 400,
             "status_code": response.status_code,
@@ -68,6 +81,7 @@ def http_request(
         }
 
     except requests.exceptions.Timeout:
+        logger.warning("TOOL http_request: TIMEOUT %s %s after %ds", method.upper(), url, timeout)
         return {
             "success": False,
             "status_code": 0,
@@ -76,6 +90,7 @@ def http_request(
             "url": url,
         }
     except requests.exceptions.RequestException as e:
+        logger.error("TOOL http_request: ERROR %s %s: %s", method.upper(), url, e)
         return {
             "success": False,
             "status_code": 0,
@@ -84,6 +99,7 @@ def http_request(
             "url": url,
         }
     except Exception as e:
+        logger.error("TOOL http_request: EXCEPTION %s %s: %s", method.upper(), url, e)
         return {
             "success": False,
             "status_code": 0,
@@ -127,20 +143,26 @@ def web_search(
     4. Cite sources by mentioning the page titles or URLs
     5. NEVER show the raw JSON to the user - always provide a formatted response
     """
+    logger.info("TOOL web_search: query=%r max_results=%d", query, max_results)
     if tavily_client is None:
+        logger.warning("TOOL web_search: Tavily not configured")
         return {
             "error": "Tavily API key not configured. Please set TAVILY_API_KEY environment variable.",
             "query": query,
         }
 
+    t0 = time.time()
     try:
-        return tavily_client.search(
+        result = tavily_client.search(
             query,
             max_results=max_results,
             include_raw_content=include_raw_content,
             topic=topic,
         )
+        logger.info("TOOL web_search: got %d results (%.1fs)", len(result.get("results", [])), time.time() - t0)
+        return result
     except Exception as e:
+        logger.error("TOOL web_search: ERROR %s", e)
         return {"error": f"Web search error: {e!s}", "query": query}
 
 
@@ -170,6 +192,8 @@ def fetch_url(url: str, timeout: int = 30) -> dict[str, Any]:
     3. Synthesize this into a clear, natural language response
     4. NEVER show the raw markdown to the user unless specifically requested
     """
+    logger.info("TOOL fetch_url: %s", url)
+    t0 = time.time()
     try:
         response = requests.get(
             url,
@@ -181,6 +205,7 @@ def fetch_url(url: str, timeout: int = 30) -> dict[str, Any]:
         # Convert HTML content to markdown
         markdown_content = markdownify(response.text)
 
+        logger.info("TOOL fetch_url: %s -> %d, %d chars (%.1fs)", url, response.status_code, len(markdown_content), time.time() - t0)
         return {
             "success": True,
             "url": str(response.url),
@@ -189,6 +214,7 @@ def fetch_url(url: str, timeout: int = 30) -> dict[str, Any]:
             "content_length": len(markdown_content),
         }
     except Exception as e:
+        logger.error("TOOL fetch_url: ERROR %s: %s", url, e)
         return {"success": False, "error": f"Fetch URL error: {e!s}", "url": url}
 
 
@@ -221,10 +247,14 @@ the user the code is ready."""
 
 def _build_app_impl(runtime: ToolRuntime) -> dict[str, Any]:
     """Internal implementation of build_app that accesses files from state."""
+    logger.info("TOOL build_app: STARTED")
+    build_start = time.time()
+
     # Get files directly from state - no need for agent to pass them
     state_files = runtime.state.get("files", {})
 
     if not state_files:
+        logger.warning("TOOL build_app: No files in state")
         return {
             "success": False,
             "install_output": "",
@@ -233,10 +263,13 @@ def _build_app_impl(runtime: ToolRuntime) -> dict[str, Any]:
             "warnings": [],
         }
 
+    logger.info("TOOL build_app: %d files in state", len(state_files))
+
     temp_dir = None
     try:
         # Create temporary directory
         temp_dir = tempfile.mkdtemp(prefix="nextjs-build-")
+        file_count = 0
 
         # Write files to temp directory
         for file_path, file_data in state_files.items():
@@ -271,10 +304,14 @@ def _build_app_impl(runtime: ToolRuntime) -> dict[str, Any]:
             # Write file
             with open(full_path, "w", encoding="utf-8") as f:
                 f.write(content)
+            file_count += 1
+
+        logger.info("TOOL build_app: wrote %d files to %s", file_count, temp_dir)
 
         # Check if package.json exists
         package_json_path = os.path.join(temp_dir, "package.json")
         if not os.path.exists(package_json_path):
+            logger.error("TOOL build_app: package.json not found")
             return {
                 "success": False,
                 "install_output": "",
@@ -284,6 +321,8 @@ def _build_app_impl(runtime: ToolRuntime) -> dict[str, Any]:
             }
 
         # Run npm install
+        logger.info("TOOL build_app: running npm install...")
+        install_start = time.time()
         install_result = subprocess.run(
             ["npm", "install", "--legacy-peer-deps"],
             cwd=temp_dir,
@@ -293,8 +332,10 @@ def _build_app_impl(runtime: ToolRuntime) -> dict[str, Any]:
         )
 
         install_output = install_result.stdout + install_result.stderr
+        logger.info("TOOL build_app: npm install finished in %.1fs (exit=%d)", time.time() - install_start, install_result.returncode)
 
         if install_result.returncode != 0:
+            logger.error("TOOL build_app: npm install FAILED: %s", install_output[-500:])
             return {
                 "success": False,
                 "install_output": install_output,
@@ -304,6 +345,8 @@ def _build_app_impl(runtime: ToolRuntime) -> dict[str, Any]:
             }
 
         # Run npm run build
+        logger.info("TOOL build_app: running npm run build...")
+        build_cmd_start = time.time()
         build_result = subprocess.run(
             ["npm", "run", "build"],
             cwd=temp_dir,
@@ -314,6 +357,7 @@ def _build_app_impl(runtime: ToolRuntime) -> dict[str, Any]:
         )
 
         build_output = build_result.stdout + build_result.stderr
+        logger.info("TOOL build_app: npm build finished in %.1fs (exit=%d)", time.time() - build_cmd_start, build_result.returncode)
 
         # Extract errors and warnings
         errors = []
@@ -327,6 +371,12 @@ def _build_app_impl(runtime: ToolRuntime) -> dict[str, Any]:
                 warnings.append(line.strip())
 
         success = build_result.returncode == 0
+        total_time = time.time() - build_start
+
+        if success:
+            logger.info("TOOL build_app: BUILD SUCCEEDED in %.1fs (%d files)", total_time, file_count)
+        else:
+            logger.error("TOOL build_app: BUILD FAILED in %.1fs — %d errors: %s", total_time, len(errors), "; ".join(errors[:3]))
 
         return {
             "success": success,
@@ -337,6 +387,7 @@ def _build_app_impl(runtime: ToolRuntime) -> dict[str, Any]:
         }
 
     except subprocess.TimeoutExpired:
+        logger.error("TOOL build_app: TIMEOUT after %.1fs", time.time() - build_start)
         return {
             "success": False,
             "install_output": "",
@@ -345,6 +396,7 @@ def _build_app_impl(runtime: ToolRuntime) -> dict[str, Any]:
             "warnings": [],
         }
     except FileNotFoundError:
+        logger.error("TOOL build_app: npm not found")
         return {
             "success": False,
             "install_output": "",
@@ -353,6 +405,7 @@ def _build_app_impl(runtime: ToolRuntime) -> dict[str, Any]:
             "warnings": [],
         }
     except Exception as e:
+        logger.error("TOOL build_app: EXCEPTION: %s", e, exc_info=True)
         return {
             "success": False,
             "install_output": "",

@@ -1,4 +1,4 @@
-import { useVercelDeploy, DeployState } from '../../hooks/useVercelDeploy';
+import { DeployState, UseVercelDeployReturn } from '../../hooks/useVercelDeploy';
 import { Icon, IconName } from '../ui/Icon';
 
 interface VercelPreviewProps {
@@ -7,6 +7,8 @@ interface VercelPreviewProps {
   threadId: string | null;
   /** Callback to send deployment error to chat for fixing */
   onAskToFix?: (error: string) => void;
+  /** Deploy state from parent (useVercelDeploy is lifted to RightPanel) */
+  deployState: UseVercelDeployReturn;
 }
 
 const STATE_MESSAGES: Record<DeployState, string> = {
@@ -608,8 +610,8 @@ function ActionButton({
 export function VercelPreview({
   files,
   isStreaming,
-  threadId,
   onAskToFix,
+  deployState,
 }: VercelPreviewProps): JSX.Element {
   const {
     state,
@@ -626,7 +628,7 @@ export function VercelPreview({
     changedFilesSinceDeployCount,
     changedFilesSinceDeploy,
     dismissPendingChanges,
-  } = useVercelDeploy(threadId, files, isStreaming);
+  } = deployState;
 
   const hasFiles = Object.keys(files).length > 0;
   const isLoading = state === 'preparing' || state === 'deploying' || state === 'building';

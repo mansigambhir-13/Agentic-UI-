@@ -14,7 +14,7 @@ export const DEFAULT_PACKAGE_JSON = `{
     "lint": "next lint"
   },
   "dependencies": {
-    "next": "14.0.0",
+    "next": "14.2.15",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "@radix-ui/react-slot": "^1.0.2",

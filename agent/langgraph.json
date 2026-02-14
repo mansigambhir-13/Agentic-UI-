@@ -1,1 +1,1 @@
-{"graphs":{"frontend":"./src/agent.py:agent"},"env":".env","python_version":"3.11","dependencies":["deepagents>=0.2.8","tavily-python","requests","markdownify","langchain>=1.0.0","langchain-aws","boto3"]}
+{"graphs":{"frontend":"./src/agent.py:agent"},"env":".env","python_version":"3.11","dependencies":[".","deepagents>=0.2.8","tavily-python","requests","markdownify","langchain>=1.0.0","langchain-aws","boto3"]}

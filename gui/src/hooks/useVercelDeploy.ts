@@ -164,12 +164,9 @@ export function useVercelDeploy(
         setState('building');
         break;
       case 'READY':
-        setState('ready');
-        const url = normalizeUrl(status.url);
-        setDeploymentUrl(url);
-        if (projectName) {
-          saveDeployment(url, projectName);
-        }
+        // Don't transition to 'ready' here — deploy() will do it after
+        // SSO protection is disabled and the alias is assigned.
+        // Keep 'building' state so the iframe doesn't load prematurely.
         break;
       case 'ERROR':
       case 'CANCELED':
@@ -178,7 +175,7 @@ export function useVercelDeploy(
         setState('error');
         break;
     }
-  }, [projectName, saveDeployment]);
+  }, []);
 
   const deploy = useCallback(
     async (filesToDeploy: Record<string, string>, name?: string) => {
@@ -201,8 +198,9 @@ export function useVercelDeploy(
       setState('preparing');
 
       try {
-        // Generate project name if not provided
-        const deployName = name || projectName || `preview-${Date.now()}`;
+        // Generate project name if not provided — use threadId for stable naming
+        // so re-deploys within the same thread reuse the same Vercel project
+        const deployName = name || projectName || (threadId ? `preview-${threadId.slice(0, 12)}` : `preview-${Date.now()}`);
         setProjectName(deployName);
 
         // Start deployment
@@ -210,6 +208,7 @@ export function useVercelDeploy(
         const finalStatus = await deployToVercel(filesToDeploy, deployName, handleStatusUpdate);
 
         // Set final URL (alias is now created by deployToVercel)
+        // SSO protection is already disabled by deployToVercel
         const finalUrl = normalizeUrl(finalStatus.url);
         setDeploymentUrl(finalUrl);
         saveDeployment(finalUrl, deployName);

@@ -1,4 +1,5 @@
 import { VercelPreview } from './VercelPreview';
+import type { UseVercelDeployReturn } from '../../hooks/useVercelDeploy';
 
 interface AppPreviewProps {
   files: Record<string, string>;
@@ -7,6 +8,8 @@ interface AppPreviewProps {
   threadId: string | null;
   /** Callback to send deployment error to chat for fixing */
   onAskToFix?: (error: string) => void;
+  /** Deploy state from parent (useVercelDeploy is lifted to RightPanel) */
+  deployState: UseVercelDeployReturn;
 }
 
 export function AppPreview({
@@ -15,6 +18,7 @@ export function AppPreview({
   hasNavbar,
   threadId,
   onAskToFix,
+  deployState,
 }: AppPreviewProps): JSX.Element {
   return (
     <div className="w-full h-full bg-dark-300 flex flex-col overflow-hidden">
@@ -35,7 +39,7 @@ export function AppPreview({
 
       {/* Preview content */}
       <div className="flex-1 overflow-hidden">
-        <VercelPreview files={files} isStreaming={isStreaming} threadId={threadId} onAskToFix={onAskToFix} />
+        <VercelPreview files={files} isStreaming={isStreaming} threadId={threadId} onAskToFix={onAskToFix} deployState={deployState} />
       </div>
     </div>
   );

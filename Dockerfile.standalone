@@ -1,19 +1,19 @@
-# Fallback: use when langgraph build is not available or fails.
-# This image includes Python deps + Node.js; start command may vary by langgraph-api version.
+# Production Dockerfile with nginx reverse proxy for reliable SSE streaming.
+# nginx handles: CORS, long timeouts (10min), zero buffering, keepalive.
 FROM python:3.11-slim
 
 WORKDIR /deps
 
-# Install system deps + Node.js 20
+# Install system deps + Node.js 20 + nginx
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-        curl ca-certificates build-essential git && \
+        curl ca-certificates build-essential git nginx && \
     curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
     apt-get install -y --no-install-recommends nodejs && \
     npm install -g npm@latest && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies (from requirements.txt + langgraph.json) and LangGraph API
+# Install Python dependencies
 RUN pip install --no-cache-dir \
     "deepagents>=0.2.8" \
     "langchain>=0.3.0" \
@@ -24,14 +24,22 @@ RUN pip install --no-cache-dir \
     "tavily-python>=0.5.0" \
     "requests>=2.31.0" \
     "markdownify>=0.13.0" \
-    "python-dotenv>=1.0.0"
+    "python-dotenv>=1.0.0" \
+    "aiohttp>=3.9.0"
 
 # Copy agent source (must be in /deps for langgraph to find langgraph.json)
 COPY agent/ /deps/
+
+# Install nginx config
+COPY agent/nginx.conf /etc/nginx/nginx.conf
+
+# Install entrypoint
+COPY agent/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
 
 WORKDIR /deps
 
 EXPOSE 8000
 
-# LangGraph API on port 8000 (production)
-CMD ["langgraph", "dev", "--host", "0.0.0.0", "--port", "8000"]
+# nginx on :8000 → keepalive proxy on :8002 → langgraph on :8001
+CMD ["/entrypoint.sh"]

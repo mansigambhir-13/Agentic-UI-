@@ -29,6 +29,10 @@ export function NewThread(): JSX.Element {
     setThreadId,
     sendMessage,
     stopStream,
+    connectionError,
+    dismissError,
+    retryLastMessage,
+    refreshConnection,
   } = useChat({
     assistantId: 'frontend',
     onHistoryRevalidate: refetchThreads,
@@ -168,8 +172,12 @@ export function NewThread(): JSX.Element {
           isLoading={isLoading}
           isThreadLoading={isThreadLoading}
           writingStatus={writingStatus}
+          connectionError={connectionError}
           onSendMessage={sendMessage}
           onStop={stopStream}
+          onDismissError={dismissError}
+          onRetry={retryLastMessage}
+          onRefresh={refreshConnection}
         />
 
         {/* Right Panel */}

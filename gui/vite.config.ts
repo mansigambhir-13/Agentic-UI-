@@ -30,9 +30,10 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
-    // Expose VERCEL_API_TOKEN to client (only for checking if configured)
+    // Expose Vercel config to client for direct API calls in production
     define: {
       'import.meta.env.VITE_VERCEL_CONFIGURED': JSON.stringify(!!env.VERCEL_API_TOKEN),
+      'import.meta.env.VITE_VERCEL_TOKEN': JSON.stringify(env.VERCEL_API_TOKEN || ''),
     },
   };
 });

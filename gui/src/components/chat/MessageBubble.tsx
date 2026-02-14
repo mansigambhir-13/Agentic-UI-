@@ -19,6 +19,7 @@ interface MessageBubbleProps {
   message: Message;
   allMessages?: Message[];
   messageIndex?: number;
+  isStreamingMessage?: boolean;
 }
 
 function UserBubble({ content }: { content: unknown }): JSX.Element {
@@ -27,12 +28,12 @@ function UserBubble({ content }: { content: unknown }): JSX.Element {
     <div className="flex justify-end animate-widget-in">
       <div className="
         relative
-        bg-gradient-to-br from-primary/95 via-primary/85 to-primary/70
+        bg-gradient-to-br from-accent-500/90 via-accent-600/80 to-accent-700/70
         backdrop-blur-2xl
-        text-white
+        text-luxury-900
         px-5 py-3.5
         rounded-[20px]
-        shadow-[0_8px_32px_-8px_rgba(139,92,246,0.35)]
+        shadow-[0_8px_32px_-8px_rgba(212,166,90,0.25)]
         max-w-[70%]
         text-sm
         leading-relaxed
@@ -40,9 +41,9 @@ function UserBubble({ content }: { content: unknown }): JSX.Element {
         font-medium
         whitespace-pre-wrap
         transition-all duration-300
-        hover:shadow-[0_12px_40px_-8px_rgba(139,92,246,0.45)]
+        hover:shadow-[0_12px_40px_-8px_rgba(212,166,90,0.35)]
         hover:-translate-y-0.5
-        before:absolute before:inset-0 before:rounded-[20px] before:border before:border-white/20 before:pointer-events-none
+        before:absolute before:inset-0 before:rounded-[20px] before:border before:border-accent-300/20 before:pointer-events-none
       ">
         {text}
       </div>
@@ -50,10 +51,10 @@ function UserBubble({ content }: { content: unknown }): JSX.Element {
   );
 }
 
-function AIBubble({ content, timestamp }: { content: unknown; timestamp?: string }): JSX.Element {
+function AIBubble({ content, timestamp, isStreaming }: { content: unknown; timestamp?: string; isStreaming?: boolean }): JSX.Element {
   const text = safeContent(content);
   return (
-    <div className="flex gap-4 animate-widget-in group">
+    <div className={`flex gap-4 group ${isStreaming ? 'animate-fade-in' : 'animate-widget-in'}`}>
       {/* Refined Avatar - Floating orb design */}
       <div className="
         relative
@@ -123,6 +124,7 @@ function AIBubble({ content, timestamp }: { content: unknown; timestamp?: string
           >
             {text}
           </ReactMarkdown>
+          {isStreaming && <span className="cursor-blink" />}
         </div>
         {timestamp && (
           <span className="text-[10px] text-gray-500 ml-1 font-medium tracking-wider uppercase">
@@ -134,7 +136,7 @@ function AIBubble({ content, timestamp }: { content: unknown; timestamp?: string
   );
 }
 
-export function MessageBubble({ message, allMessages = [], messageIndex = 0 }: MessageBubbleProps): JSX.Element {
+export function MessageBubble({ message, allMessages = [], messageIndex = 0, isStreamingMessage = false }: MessageBubbleProps): JSX.Element {
   // 1. Tool result messages - now hidden since they're integrated into ToolActivityGroup
   if (message.role === 'tool') {
     // Return empty fragment - results are shown inline with their tool calls
@@ -155,7 +157,7 @@ export function MessageBubble({ message, allMessages = [], messageIndex = 0 }: M
       <div className="flex flex-col gap-1">
         {/* Show text content if present */}
         {message.content && (
-          <AIBubble content={message.content} timestamp={message.timestamp} />
+          <AIBubble content={message.content} timestamp={message.timestamp} isStreaming={isStreamingMessage} />
         )}
 
         {/* Show tool activities with integrated results */}
@@ -165,5 +167,5 @@ export function MessageBubble({ message, allMessages = [], messageIndex = 0 }: M
   }
 
   // 4. Regular AI messages
-  return <AIBubble content={message.content} timestamp={message.timestamp} />;
+  return <AIBubble content={message.content} timestamp={message.timestamp} isStreaming={isStreamingMessage} />;
 }

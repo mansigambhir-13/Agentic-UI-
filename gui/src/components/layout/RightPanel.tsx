@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { FileTree } from '../filesystem/FileTree';
 import { CodePreview } from '../preview/CodePreview';
 import { AppPreview } from '../preview/AppPreview';
@@ -6,6 +6,8 @@ import { PreviewModal } from '../preview/PreviewModal';
 import { TodoList } from '../todos/TodoList';
 import { Icon } from '../ui/Icon';
 import { useResizable } from '../../hooks/useResizable';
+import { useVercelDeploy } from '../../hooks/useVercelDeploy';
+import { downloadProjectAsZip } from '../../utils/zipDownload';
 import type { FileNode, PreviewMode, RightPanelTab, TodoItem } from '../../types';
 
 interface RightPanelProps {
@@ -40,6 +42,23 @@ export function RightPanel({
   const [previewMode, setPreviewMode] = useState<PreviewMode>('code');
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [hasGeneratedContent, setHasGeneratedContent] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
+
+  // Vercel deploy hook - lifted here so auto-deploy runs regardless of active tab/view
+  const vercelDeploy = useVercelDeploy(threadId, files, !!streamingFileId);
+
+  const hasAppFiles = Object.keys(files).some(
+    (p) => !p.startsWith('/memory/') && !p.startsWith('memory/')
+  );
+
+  const handleDownloadZip = useCallback(async () => {
+    setIsDownloading(true);
+    try {
+      await downloadProjectAsZip(files);
+    } finally {
+      setIsDownloading(false);
+    }
+  }, [files]);
 
   const { width, isDragging, handleMouseDown } = useResizable({
     initialWidth: 450,
@@ -106,31 +125,113 @@ export function RightPanel({
           )}
 
           {activeTab === 'filesystem' && (
-            <div className="flex bg-luxury-900/60 p-1 rounded-xl border border-luxury-600/20">
-              <button
-                type="button"
-                onClick={() => setPreviewMode('code')}
-                className={`p-2 rounded-lg transition-all duration-300 ${
-                  previewMode === 'code'
-                    ? 'bg-luxury-700 text-luxury-50 shadow-md'
-                    : 'text-luxury-400 hover:text-luxury-200'
-                }`}
-                title="Code View"
-              >
-                <Icon name="Code" size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPreviewMode('app')}
-                className={`p-2 rounded-lg transition-all duration-300 ${
-                  previewMode === 'app'
-                    ? 'bg-luxury-700 text-luxury-50 shadow-md'
-                    : 'text-luxury-400 hover:text-luxury-200'
-                }`}
-                title="Live App Preview"
-              >
-                <Icon name="Eye" size={14} />
-              </button>
+            <div className="flex items-center gap-2">
+              {hasAppFiles && (
+                <button
+                  type="button"
+                  onClick={handleDownloadZip}
+                  disabled={isDownloading}
+                  className="p-2 rounded-lg bg-luxury-900/60 border border-luxury-600/20 text-luxury-400 hover:text-luxury-200 transition-all duration-300 disabled:opacity-50"
+                  title="Download as ZIP"
+                >
+                  <Icon name={isDownloading ? 'Loader2' : 'Download'} size={14} />
+                </button>
+              )}
+              {/* Vercel Deploy Status Indicator */}
+              {vercelDeploy.isConfigured && hasAppFiles && (
+                <>
+                  {vercelDeploy.state === 'idle' && (
+                    <button
+                      type="button"
+                      onClick={() => vercelDeploy.deploy(files)}
+                      className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-300 bg-gradient-to-r from-blue-500/20 to-violet-500/20 border border-blue-500/30 text-blue-300 hover:text-blue-200 hover:from-blue-500/30 hover:to-violet-500/30"
+                      title="Deploy to Vercel"
+                    >
+                      <Icon name="Upload" size={12} />
+                      Deploy
+                    </button>
+                  )}
+                  {vercelDeploy.state === 'waiting' && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={vercelDeploy.deployNow}
+                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-blue-500/20 border border-blue-500/30 text-blue-300 hover:text-blue-200 transition-all"
+                        title="Deploy now"
+                      >
+                        <span className="font-mono tabular-nums w-3 text-center">{vercelDeploy.countdown}</span>
+                        Deploy
+                      </button>
+                      <button
+                        type="button"
+                        onClick={vercelDeploy.cancelAutoDeploy}
+                        className="p-1 rounded-lg text-luxury-500 hover:text-luxury-300 transition-all"
+                        title="Cancel auto-deploy"
+                      >
+                        <Icon name="X" size={12} />
+                      </button>
+                    </div>
+                  )}
+                  {(vercelDeploy.state === 'preparing' || vercelDeploy.state === 'deploying' || vercelDeploy.state === 'building') && (
+                    <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-blue-500/10 border border-blue-500/20 text-blue-300">
+                      <Icon name="Loader2" size={12} />
+                      <span>{vercelDeploy.state === 'building' ? 'Building' : 'Deploying'}</span>
+                    </div>
+                  )}
+                  {vercelDeploy.state === 'ready' && vercelDeploy.deploymentUrl && (
+                    <button
+                      type="button"
+                      onClick={() => window.open(vercelDeploy.deploymentUrl!, '_blank')}
+                      className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 hover:text-emerald-200 hover:bg-emerald-500/25 transition-all duration-300"
+                      title={`Open ${vercelDeploy.deploymentUrl}`}
+                    >
+                      <span className="relative flex h-2 w-2">
+                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+                      </span>
+                      Live
+                      <Icon name="ExternalLink" size={10} />
+                    </button>
+                  )}
+                  {vercelDeploy.state === 'error' && (
+                    <button
+                      type="button"
+                      onClick={() => vercelDeploy.deploy(files)}
+                      className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-red-500/15 border border-red-500/30 text-red-300 hover:text-red-200 hover:bg-red-500/25 transition-all duration-300"
+                      title="Retry deployment"
+                    >
+                      <Icon name="RefreshCw" size={12} />
+                      Retry
+                    </button>
+                  )}
+                </>
+              )}
+              <div className="flex bg-luxury-900/60 p-1 rounded-xl border border-luxury-600/20">
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('code')}
+                  className={`p-2 rounded-lg transition-all duration-300 ${
+                    previewMode === 'code'
+                      ? 'bg-luxury-700 text-luxury-50 shadow-md'
+                      : 'text-luxury-400 hover:text-luxury-200'
+                  }`}
+                  title="Code View"
+                >
+                  <Icon name="Code" size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('app')}
+                  className={`p-2 rounded-lg transition-all duration-300 ${
+                    previewMode === 'app'
+                      ? 'bg-luxury-700 text-luxury-50 shadow-md'
+                      : 'text-luxury-400 hover:text-luxury-200'
+                  }`}
+                  title="Live App Preview"
+                >
+                  <Icon name="Eye" size={14} />
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -145,6 +246,7 @@ export function RightPanel({
                 hasNavbar={hasGeneratedContent}
                 threadId={threadId}
                 onAskToFix={onAskToFix}
+                deployState={vercelDeploy}
               />
             </div>
           ) : (

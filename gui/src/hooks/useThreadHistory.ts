@@ -41,29 +41,34 @@ export function useThreadHistory({ assistantId }: UseThreadHistoryOptions) {
       });
 
       const threadItems: ThreadHistoryItem[] = response.map((thread) => {
-        let title = `Thread ${thread.thread_id.slice(0, 8)}...`;
+        let title = 'New conversation';
 
-        // Try to get title from thread values (messages)
+        // Try to get title from metadata first (always available, outside try/catch)
+        const metadata = thread.metadata as Record<string, unknown> | undefined;
+        if (metadata?.title && typeof metadata.title === 'string') {
+          title = metadata.title;
+        } else if (metadata?.first_message && typeof metadata.first_message === 'string') {
+          title = metadata.first_message;
+        }
+
+        // Try to get title from thread values (messages) — overrides metadata if found
         try {
           if (thread.values && typeof thread.values === 'object') {
-            const values = thread.values as { messages?: Array<{ type: string; content: unknown }> };
+            const values = thread.values as { messages?: Array<{ type?: string; role?: string; content: unknown }> };
             if (values.messages && Array.isArray(values.messages)) {
-              const firstHumanMessage = values.messages.find((m) => m.type === 'human');
+              const firstHumanMessage = values.messages.find(
+                (m) => m.type === 'human' || m.role === 'user'
+              );
               if (firstHumanMessage?.content) {
-                const content = getMessageText(firstHumanMessage.content);
+                const content = getMessageText(firstHumanMessage.content).trim();
                 if (content) {
-                  title = content.slice(0, 40) + (content.length > 40 ? '...' : '');
+                  title = content.slice(0, 50) + (content.length > 50 ? '...' : '');
                 }
               }
             }
           }
         } catch {
-          // Fallback to metadata or thread ID
-          const metadata = thread.metadata as Record<string, unknown> | undefined;
-          title =
-            (metadata?.title as string) ||
-            (metadata?.first_message as string) ||
-            `Thread ${thread.thread_id.slice(0, 8)}...`;
+          // Keep whatever title we already have from metadata or default
         }
 
         return {

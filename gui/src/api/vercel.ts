@@ -1,9 +1,25 @@
 /**
  * Vercel API client for programmatic deployments
- * Uses the Vite proxy at /vercel-api to handle CORS and authentication
+ * In dev: uses Vite proxy at /vercel-api
+ * In prod: calls api.vercel.com directly with baked-in token
  */
 
 import { prepareFilesForDeploy } from '../utils/vercelFiles';
+
+/** Get the Vercel API base URL — proxy in dev, direct in prod */
+function getVercelBaseUrl(): string {
+  if (import.meta.env.DEV) return '/vercel-api';
+  return 'https://api.vercel.com';
+}
+
+/** Get auth headers — only needed in prod (proxy adds them in dev) */
+function getAuthHeaders(): Record<string, string> {
+  const token = import.meta.env.VITE_VERCEL_TOKEN as string;
+  if (!import.meta.env.DEV && token) {
+    return { Authorization: `Bearer ${token}` };
+  }
+  return {};
+}
 
 export interface VercelFile {
   file: string; // base64 encoded content
@@ -95,10 +111,11 @@ export function prepareFilesForVercel(
 export async function createDeployment(
   request: DeploymentRequest
 ): Promise<DeploymentResponse> {
-  const response = await fetch('/vercel-api/v13/deployments', {
+  const response = await fetch(`${getVercelBaseUrl()}/v13/deployments`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      ...getAuthHeaders(),
     },
     body: JSON.stringify({
       name: request.name,
@@ -129,10 +146,11 @@ export async function createDeployment(
 export async function getDeploymentStatus(
   deploymentId: string
 ): Promise<DeploymentStatus> {
-  const response = await fetch(`/vercel-api/v13/deployments/${deploymentId}`, {
+  const response = await fetch(`${getVercelBaseUrl()}/v13/deployments/${deploymentId}`, {
     method: 'GET',
     headers: {
       'Content-Type': 'application/json',
+      ...getAuthHeaders(),
     },
   });
 
@@ -161,10 +179,11 @@ export async function getDeploymentEvents(
   deploymentId: string
 ): Promise<string[]> {
   try {
-    const response = await fetch(`/vercel-api/v2/deployments/${deploymentId}/events`, {
+    const response = await fetch(`${getVercelBaseUrl()}/v2/deployments/${deploymentId}/events`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
+        ...getAuthHeaders(),
       },
     });
 
@@ -202,10 +221,11 @@ export async function assignAlias(
   deploymentId: string,
   alias: string
 ): Promise<{ uid: string; alias: string; created: string }> {
-  const response = await fetch(`/vercel-api/v2/deployments/${deploymentId}/aliases`, {
+  const response = await fetch(`${getVercelBaseUrl()}/v2/deployments/${deploymentId}/aliases`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      ...getAuthHeaders(),
     },
     body: JSON.stringify({ alias }),
   });
@@ -216,6 +236,36 @@ export async function assignAlias(
   }
 
   return response.json();
+}
+
+/**
+ * Disable SSO deployment protection on a project so preview deployments
+ * are publicly accessible and can be embedded in iframes.
+ *
+ * Vercel enables ssoProtection by default on new projects, which blocks
+ * iframe embedding. We disable it after the first deployment succeeds.
+ */
+export async function disableDeploymentProtection(
+  projectName: string
+): Promise<boolean> {
+  try {
+    const patchResponse = await fetch(`${getVercelBaseUrl()}/v9/projects/${encodeURIComponent(projectName)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+      body: JSON.stringify({ ssoProtection: null }),
+    });
+
+    if (!patchResponse.ok) {
+      console.warn('[vercel] Failed to disable deployment protection:', patchResponse.status);
+      return false;
+    }
+
+    console.log('[vercel] Deployment protection disabled for', projectName);
+    return true;
+  } catch (err) {
+    console.warn('[vercel] Failed to disable deployment protection:', err);
+    return false;
+  }
 }
 
 /**
@@ -328,8 +378,12 @@ export async function deployToVercel(
   } catch (aliasError) {
     // Alias assignment failed, but deployment succeeded
     // Log the error but don't fail the deployment
-    console.warn('Failed to assign alias, using default URL:', aliasError);
+    console.warn('[vercel] Failed to assign alias, using default URL:', aliasError);
   }
+
+  // Disable SSO protection so the preview can be embedded in an iframe.
+  // This replaces the broken protectionBypassForAutomation approach.
+  await disableDeploymentProtection(projectName);
 
   return finalStatus;
 }
